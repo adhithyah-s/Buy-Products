@@ -19,6 +19,7 @@ Open the printed local URL (normally http://127.0.0.1:5173).
 - Responsive business workspace and persistent browser-only demo data.
 - Material submission, search, category/ownership filters and reuse suggestions.
 - Purchase requests with selected tonnes, partial stock reservations, buyer-company reviewer accounts, and completion.
+- Photographic illustrations for all five categories with a live listing preview. Sellers can replace the illustration with a JPEG, PNG or WebP photo (3 MB maximum).
 - Required quality-report PDFs in private Supabase Storage (10 MB maximum).
 - Logistics scenarios with address search, entrance pins, a Google Maps preview and simulated fleet allocation.
 - Completed-material impact analytics and downloadable JSON report.
@@ -106,4 +107,4 @@ Set the production site URL in Supabase Auth URL Configuration after deployment 
 
 ## Purchase workflow tests
 
-Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs tests/maps.test.mjs tests/driving.test.mjs tests/addresses.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 plus 005 and 006, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.
+Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs tests/maps.test.mjs tests/driving.test.mjs tests/addresses.test.mjs tests/listings.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 plus 005 and 006, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.

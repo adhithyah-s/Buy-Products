@@ -3,10 +3,25 @@ import {useRef,useEffect,useState,type PointerEvent,type ReactNode} from 'react'
 import {ArrowUpRight,ArrowDown,Layers3,Network,ChartNoAxesCombined,SlidersHorizontal,X} from 'lucide-react';
 import {availableStock,type Material,type Listing} from '../lib/domain';
 export function Echo({children}:{children:string}){return <span className="echo"><span className="echo-back" aria-hidden="true">{[4,3,2,1].map(n=><span key={n} style={{transform:`translate(${-n*.035}em, ${-n*.035}em)`,color:['','#bfbfbf','#c9c9c9','#d1d1d1','#d9d9d9'][n]}}>{children.split(' ').map((word,index)=><span className="hero-word" key={index}>{word}</span>)}</span>)}</span><span className="echo-front">{children.split(' ').map((word,index)=><span className="hero-word" key={index}>{word}</span>)}</span></span>}
-export function MaterialArt({category,photo,timber}:{category:Material;photo?:string;timber?:boolean}){
+const photos:Record<Material,string>={
+ Metal:'/images/metal-offcuts.webp',
+ Plastic:'/images/plastic.webp',
+ Organic:'/images/organic.webp',
+ Mineral:'/images/mineral.webp',
+ Textile:'/images/textile.webp'
+};
+
+export function MaterialArt({category,photo,timber,preview}:{category:Material;photo?:string;timber?:boolean;preview?:boolean}){
  const [failed,setFailed]=useState('');
- const image=photo && photo!==failed ? photo : timber && failed!=='/images/timber-yard.jpg'?'/images/timber-yard.jpg':undefined;
- return <div className={`material-art ${category.toLowerCase()}`} aria-hidden="true">{image?<img className="metal-resource-photo" src={image} alt="" loading="lazy" onError={()=>setFailed(image)}/>:category==='Metal'?<img className="metal-resource-photo" src="/images/metal-offcuts.webp" alt="" loading="lazy" decoding="async" width={1536} height={1024}/>:Array.from({length:category==='Organic'?18:9},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}<span className="art-label">{category} / {image&&timber?'Illustrative timber yard':image?'Supplier photo':photo?'Photo unavailable':category==='Metal'?'Illustrative image':'Secondary resource'}</span></div>}
+ const custom=photo&&photo!==failed;
+ const source=custom?photo:timber&&failed!=='/images/timber-yard.jpg'?'/images/timber-yard.jpg':photos[category];
+ const label=custom?(preview?'Your photo':'Supplier photo'):'Illustrative image';
+ return <div className={'material-art '+category.toLowerCase()} data-supplier={!!custom}>
+  <img className="resource-photo" key={source} src={source} alt="" loading={preview?'eager':'lazy'} decoding="async"
+   width={1536} height={1024} onError={()=>{if(source!==photos[category])setFailed(source)}}/>
+  <span className="art-label">{category} / {label}</span>
+ </div>;
+}
 function onBackdrop(event:PointerEvent<HTMLDialogElement>){
  if(event.target!==event.currentTarget)return false;
  const {left,right,top,bottom}=event.currentTarget.getBoundingClientRect();

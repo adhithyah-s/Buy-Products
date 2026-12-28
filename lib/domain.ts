@@ -16,11 +16,14 @@ export function validatePurchase(quantity:number, available:number):string|null 
 export const categories:Material[] = ['Metal','Plastic','Mineral','Organic','Textile'];
 export const factors:Record<Material,number> = {Metal:1.8,Plastic:1.5,Mineral:0.25,Organic:0.4,Textile:2.1};
 export const uses:Record<Material,string[]> = {Metal:['Secondary metal manufacturing','Precision casting','Construction components'],Plastic:['Recycled packaging','Polymer composite boards','Industrial moulding'],Mineral:['Low-carbon cement','Road base aggregate','Precast construction'],Organic:['Anaerobic digestion','Industrial composting','Biomass fuel'],Textile:['Acoustic insulation','Recycled yarn','Industrial wiping cloth']};
-export function validateListing(value: {name:string;company:string;city:string;quantity:number;price:number;category:string}): string | null {
+export function validateListing(value: {name:string;company:string;city:string;quantity:number;price:number;category:string;address?:string;condition?:string}): string | null {
   if (![value.name,value.company,value.city].every(v=>v.trim().length>=2 && v.trim().length<=120)) return 'Enter a material, company and city between 2 and 120 characters.';
+  if (value.condition!==undefined && (value.condition.trim().length<2||value.condition.trim().length>160)) return 'Describe the material condition in 2 to 160 characters.';
+  if (value.address!==undefined && (value.address.trim().length<10||value.address.trim().length>500)) return 'Enter a full pickup address between 10 and 500 characters.';
   if (!categories.includes(value.category as Material)) return 'Choose a supported material category.';
   if (!Number.isFinite(value.quantity) || value.quantity<0.01 || value.quantity>1000000) return 'Quantity must be between 0.01 and 1,000,000 tonnes.';
   if (!Number.isFinite(value.price) || value.price<0 || value.price>10000000) return 'Enter a valid price between 0 and 10,000,000 per tonne.';
+  if ([value.quantity,value.price].some(n=>Number(n.toFixed(2))!==n)) return 'Use at most two decimal places for quantity and price.';
   return null;
 }
 export function simulate(quantity:number,distance:number,capacity:number,electric:boolean) {
