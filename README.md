@@ -1,0 +1,88 @@
+# Buy-Products — Waste into new
+
+A circular-economy application for industrial businesses, built with React, TypeScript, Vinext, GSAP ScrollTrigger, and Supabase/Postgres.
+
+## Run locally
+
+Requires Node 22.13 or newer.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open the printed local URL (normally http://127.0.0.1:5173).
+
+## What works
+
+- Typography-led landing page with transparent glass navigation and dock.
+- Responsive business workspace and persistent browser-only demo data.
+- Material submission, search, category/ownership filters and reuse suggestions.
+- Purchase requests with selected tonnes, partial stock reservations, buyer-company reviewer accounts, and completion.
+- Required quality-report PDFs in private Supabase Storage (10 MB maximum).
+- Adjustable logistics scenarios, schematic routes and scenario fleet allocation.
+- Completed-material impact analytics and downloadable JSON report.
+- Regional resource grid, review desk, dark/light themes, accent and ambient colors.
+- Supabase email/password registration and sign-in when configured.
+
+## Connect Supabase
+
+1. Create a Supabase project and run `supabase/setup.sql` in its SQL Editor.
+2. Copy `.env.example` to `.env.local`. Set the project URL and public publishable/anon key. Never put a service-role key in a NEXT_PUBLIC variable.
+3. Enable email confirmations, configure the application's exact production URL and permitted auth redirect URLs in Supabase Auth, and set password/rate-limit policies for production.
+4. Restart the development server or rebuild the deployment.
+5. Deploy `supabase/functions/order-reviewer` using the Supabase CLI (`supabase functions deploy order-reviewer --project-ref YOUR_PROJECT_REF --no-verify-jwt`) or dashboard editor. The function validates user JWTs itself and validates a separate Vault token for cleanup. Built-in server environment variables supply the service role; never expose it in the browser.
+6. Run `supabase/migrations/004_reviewer_cleanup.sql` after deploying the function. For another Supabase project, replace the function URL in that file first. It schedules cleanup every minute; RLS blocks access at exactly seven days after completion even when cleanup is delayed.
+
+For the current release, apply [005_marketplace.sql](supabase/migrations/005_marketplace.sql) after 003 and before publishing the frontend. Fresh installations already include 005 in setup.sql. The new client reads the security-invoker marketplace view. Publishing requires condition text, with an optional JPEG, PNG or WebP photo up to 3 MB. Only the seller, accepted buyer and assigned reviewer can see the full pickup address. Businesses can see available listings with reports. Reserved and sold listings are restricted to participants. Keep the client and database upgrade together because the previous client selects restricted columns.
+
+For an older deployment, apply `003_purchase_workflow.sql` once before deploying the new frontend, then deploy the function and run `004_reviewer_cleanup.sql`. `setup.sql` includes an idempotent guard for migration 003 on fresh/repeated setup.
+
+Each business account represents one company. The buyer company creates one dedicated reviewer login per accepted order, using a reviewer name and password. The generated `review-<order UUID>@review.buy-products.local` is a login ID, not an email inbox. No emails are sent. Share credentials securely with the actual company reviewer. Buyer/supplier accounts cannot themselves inspect, and old global mediator roles no longer authorize inspection. A reviewer is restricted to its assigned order and quality PDF. The account expires seven days after supplier completion and is deleted by the scheduled Auth Admin API cleanup. Audit events and assignment records survive deletion. A supplier decline or failed inspection requires a reason. After a pass, the buyer confirms receipt and the supplier completes the purchase. Failed inspections block completion; cancellation/reinspection is not implemented.
+
+Purchase requests snapshot quantity, unit price and report path. Stock is reserved on acceptance under listing row locks, and completion does not deduct it again. Other buyers can purchase the remaining amount. No payment collection or payment status tracking is implemented. Existing listings without a PDF must have one attached through their owner's listing details before new purchases. Reports are immutable once attached; uploads validate PDF signature in the client and MIME/size/path/ownership in Storage and database policies. This is not malware scanning or independent certification.
+
+Without configuration, Buy-Products clearly labels its workspace as a demo and disables account submission. The demo intentionally permits role exploration and must not be treated as authorization for real data.
+
+## Demonstration
+
+Open the marketplace without signing in and request 0.25 tonnes of pine sawdust. Use the demo role selector to accept as Supplier, assign an inspector as Buyer, pass as Reviewer, confirm receipt as Buyer, and finish as Supplier. Admin can search the sample orders without changing them. The roles simulate accounts locally and never grant live privileges. Switch roles with the selector instead of signing out. Demo photos stay in browser storage, subject to quota. Quality reports are simulated.
+
+Impact includes completed purchases and sales once per visible order. Diverted kg assumes full reuse and equals completed tonnes multiplied by 1,000. Illustrative emissions sum each order’s tonnes multiplied by its category factor. Orders missing category data are omitted from the emissions estimate.
+
+## Important product boundaries
+
+Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Routes and fleets are simulations, not live map or carrier integrations. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
+
+## Checks
+
+```powershell
+npx tsc --noEmit
+node --test --experimental-strip-types tests/domain.test.mjs
+npm run build
+```
+
+`tests/auth-stub.sql` and `tests/rls.sql` are for a disposable PostgreSQL instance only. The first supplies a minimal Supabase Auth stub; do not apply it to a real project. Run stub, migration, then RLS tests with `psql -v ON_ERROR_STOP=1`.
+
+Security review: `security/DIFFERENTIAL_REVIEW_REPORT.md`. Generated Semgrep and Graphify reports are kept locally and excluded from Git.
+
+## Design and sources
+
+Clash Display and Satoshi are served through Fontshare; system sans-serif fallbacks work when the font service is unavailable. GSAP animations respect reduced-motion preferences and clean up on navigation.
+
+Implementation references: https://supabase.com/docs/reference/javascript/auth-signup and https://gsap.com/docs/v3/Plugins/ScrollTrigger/.
+
+## Deploy to Vercel
+
+Use the Vercel configuration included in this repository. It builds the existing React workspace as a static application while Supabase continues to handle authentication, database permissions and exchange transactions.
+
+- Build command: `npm run build:vercel`
+- Output directory: `vercel-dist`
+- Framework preset: Other
+- Environment variables: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public publishable key only)
+
+Set the production site URL in Supabase Auth URL Configuration after deployment so confirmation emails return to the deployed application. Never upload `.env.local` or database credentials. The `index.html` file is the Vercel build entry; the normal local development command remains `npm run dev`.
+
+## Purchase workflow tests
+
+Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 and 005, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.
