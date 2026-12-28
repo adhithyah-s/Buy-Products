@@ -18,7 +18,7 @@ export function GoogleMap({city,origin}:{city:string;origin?:string}){
   </div>
   <iframe key={src} title={'Google Maps · '+title} src={src} allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>
   <div className="geo-footer">
-   <span>{origin?'Driving directions · City to city':'City view · Pickup addresses are private'}</span>
+   <span>{origin?'Google Maps · Driving directions':'City view · Pickup addresses are private'}</span>
    <a href={href} target="_blank" rel="noopener noreferrer">Open in Google Maps <ArrowUpRight size={15}/></a>
   </div>
  </section>;

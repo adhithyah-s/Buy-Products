@@ -1,4 +1,4 @@
-// Use only city names for map requests. Pickup addresses stay inside the order.
+// Directory maps use cities only. The logistics planner accepts manually entered places.
 export function cleanCity(city:string){
  return city.trim().replace(/\s+/g,' ');
 }
@@ -16,7 +16,7 @@ export function cityGroups<T extends {city:string}>(listings:T[]){
  return [...groups.values()].sort((a,b)=>b.listings.length-a.listings.length||a.city.localeCompare(b.city,'en-IN'));
 }
 
-function inIndia(city:string){
+export function inIndia(city:string){
  return /\bIndia$/i.test(city)?city:city+', India';
 }
 

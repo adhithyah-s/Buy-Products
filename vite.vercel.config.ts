@@ -9,6 +9,7 @@ export default defineConfig(({mode})=>{
    if(role!=='anon')throw new Error('Use only a Supabase publishable key or legacy anon key for the browser.');
  }
  return {plugins:[react()],define:{
+ 'process.env.NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY':JSON.stringify(process.env.NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY||env.NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY||''),
  'process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY':JSON.stringify(process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY||env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY||''),
  'process.env.NEXT_PUBLIC_SUPABASE_URL':JSON.stringify(process.env.NEXT_PUBLIC_SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL||''),
  'process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY':JSON.stringify(key)

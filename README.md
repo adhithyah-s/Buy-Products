@@ -56,9 +56,15 @@ Impact includes completed purchases and sales once per visible order. Diverted k
 
 The app uses Google Maps web embeds and direct links by default. To use the [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map), set `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY` at build time with a browser key restricted to your site origins and the Maps Embed API. Map content needs an internet connection.
 
+### Automatic driving distance
+
+The free default uses [Photon](https://github.com/komoot/photon) for India-only place lookup and [OSRM](https://routing.openstreetmap.de/about.html) for road distance. Only enter locations you are comfortable sharing with Google Maps and the lookup services. This is for occasional demo traffic. Public routing services have usage limits and availability can vary. For sustained traffic, use dedicated instances or a configured Google integration.
+
+To calculate with Google instead, set `NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY` before building. Use a website-restricted browser key with the [Maps JavaScript API and Routes API](https://developers.google.com/maps/documentation/javascript/routes/start) enabled. This option requires a billing-enabled Google project. No Google routing request is made without this key. The map preview is independent of the road distance, so the highlighted route may vary. Only Run estimation computes fleet costs, trips and emissions.
+
 ## Important product boundaries
 
-Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Logistics shows city-to-city Google Maps directions. Estimates use the distance slider and simulated fleet, independent of live traffic or carrier data. The Resource Grid groups visible listings by city. Only city names are included in map requests, with India as the default country. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
+Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Logistics accepts Indian locations and displays Google Maps directions. The simulated fleet uses the calculated one-way road distance. Routes are for standard cars and do not account for truck restrictions. The Resource Grid groups visible listings by city. Only city names are included in map requests, with India as the default country. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
 
 ## Checks
 
@@ -91,4 +97,4 @@ Set the production site URL in Supabase Auth URL Configuration after deployment 
 
 ## Purchase workflow tests
 
-Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 plus 005 and 006, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.
+Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs tests/maps.test.mjs tests/driving.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 plus 005 and 006, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.
