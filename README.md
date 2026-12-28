@@ -20,7 +20,7 @@ Open the printed local URL (normally http://127.0.0.1:5173).
 - Material submission, search, category/ownership filters and reuse suggestions.
 - Purchase requests with selected tonnes, partial stock reservations, buyer-company reviewer accounts, and completion.
 - Required quality-report PDFs in private Supabase Storage (10 MB maximum).
-- Adjustable logistics scenarios, schematic routes and scenario fleet allocation.
+- Adjustable logistics scenarios, Google Maps driving directions and scenario fleet allocation.
 - Completed-material impact analytics and downloadable JSON report.
 - Regional resource grid, review desk, dark/light themes, accent and ambient colors.
 - Supabase email/password registration and sign-in when configured.
@@ -36,6 +36,8 @@ Open the printed local URL (normally http://127.0.0.1:5173).
 
 For the current release, apply [005_marketplace.sql](supabase/migrations/005_marketplace.sql) after 003 and before publishing the frontend. Fresh installations already include 005 in setup.sql. The new client reads the security-invoker marketplace view. Publishing requires condition text, with an optional JPEG, PNG or WebP photo up to 3 MB. Only the seller, accepted buyer and assigned reviewer can see the full pickup address. Businesses can see available listings with reports. Reserved and sold listings are restricted to participants. Keep the client and database upgrade together because the previous client selects restricted columns.
 
+Apply [006_order_details.sql](supabase/migrations/006_order_details.sql) after 005 for existing projects. Fresh installations include it in setup.sql. Orders store the company names and pickup city at request time. Earlier orders use the names available when the migration runs. Full street addresses still follow the marketplace access rules.
+
 For an older deployment, apply `003_purchase_workflow.sql` once before deploying the new frontend, then deploy the function and run `004_reviewer_cleanup.sql`. `setup.sql` includes an idempotent guard for migration 003 on fresh/repeated setup.
 
 Each business account represents one company. The buyer company creates one dedicated reviewer login per accepted order, using a reviewer name and password. The generated `review-<order UUID>@review.buy-products.local` is a login ID, not an email inbox. No emails are sent. Share credentials securely with the actual company reviewer. Buyer/supplier accounts cannot themselves inspect, and old global mediator roles no longer authorize inspection. A reviewer is restricted to its assigned order and quality PDF. The account expires seven days after supplier completion and is deleted by the scheduled Auth Admin API cleanup. Audit events and assignment records survive deletion. A supplier decline or failed inspection requires a reason. After a pass, the buyer confirms receipt and the supplier completes the purchase. Failed inspections block completion; cancellation/reinspection is not implemented.
@@ -50,9 +52,13 @@ Open the marketplace without signing in and request 0.25 tonnes of pine sawdust.
 
 Impact includes completed purchases and sales once per visible order. Diverted kg assumes full reuse and equals completed tonnes multiplied by 1,000. Illustrative emissions sum each order’s tonnes multiplied by its category factor. Orders missing category data are omitted from the emissions estimate.
 
+## Maps
+
+The app uses Google Maps web embeds and direct links by default. To use the [Maps Embed API](https://developers.google.com/maps/documentation/embed/embedding-map), set `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY` at build time with a browser key restricted to your site origins and the Maps Embed API. Map content needs an internet connection.
+
 ## Important product boundaries
 
-Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Routes and fleets are simulations, not live map or carrier integrations. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
+Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Logistics shows city-to-city Google Maps directions. Estimates use the distance slider and simulated fleet, independent of live traffic or carrier data. The Resource Grid groups visible listings by city. Only city names are included in map requests, with India as the default country. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
 
 ## Checks
 
@@ -85,4 +91,4 @@ Set the production site URL in Supabase Auth URL Configuration after deployment 
 
 ## Purchase workflow tests
 
-Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 and 005, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.
+Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 plus 005 and 006, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.

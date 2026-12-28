@@ -1,16 +1,77 @@
 'use client';
 import {useState,type FormEvent} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {Check,Circle,X,Search,Download,ArrowUpRight} from 'lucide-react';
+import {Check,ChevronDown,Circle,X,Search,Download,ArrowUpRight} from 'lucide-react';
+import {demoRoles} from '../lib/domain';
 import type {Exchange,Listing,OrderReviewer} from '../lib/domain';
 import {downloadQualityPdf} from '../lib/quality-reports';
 import {Empty,Modal} from './components';
 const money=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(n);
-type Props={orders:Exchange[];listings:Listing[];reviewers:OrderReviewer[];userId:string;demo:boolean;role:string;review:boolean;client:SupabaseClient|null;busy:boolean;transition:(e:Exchange,action:string,reason?:string)=>Promise<boolean>;refresh:()=>Promise<void>;notify:(s:string)=>void;go:(s:string)=>void;addDemoReviewer:(r:OrderReviewer)=>void};
+const dateTime=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short'});
+function orderDate(value:string){
+ const date=new Date(value);
+ return Number.isNaN(date.getTime())?'Date unavailable':dateTime.format(date);
+}
+
+function orderGuidance(o:Exchange,buyer:boolean,reviewer?:OrderReviewer){
+ if(o.status==='completed')return 'This purchase is complete. No further action is needed.';
+ if(o.status==='rejected')return 'The supplier declined this request. This order is closed.';
+ if(o.inspection==='failed')return 'The material failed inspection. This purchase cannot be completed.';
+ if(o.status==='pending')return 'The supplier must accept the request before the buyer can assign a reviewer.';
+ if(o.inspection==='pending'){
+  if(buyer&&!reviewer)return 'Create a reviewer account for this order so your company can inspect the material.';
+  return 'The buyer’s reviewer must inspect and approve the material before the buyer can confirm receipt.';
+ }
+ if(!o.received_at)return 'The buyer must confirm receipt after receiving the material. The supplier can then complete the purchase.';
+ return 'The buyer confirmed receipt. The supplier must select “Complete purchase” to finish this order.';
+}
+
+function OrderDetails({order:o,listing,reviewer,buyer,sellerName,buyerName,price}:{
+ order:Exchange;listing?:Listing;reviewer?:OrderReviewer;buyer:boolean;sellerName:string;buyerName:string;price?:number;
+}){
+ const closed=o.status==='completed'||o.status==='rejected'||o.inspection==='failed';
+ const address=(o.status==='accepted'||o.status==='completed')&&listing?.address;
+ const city=o.pickup_city||listing?.city;
+ return <details className="order-details">
+  <summary><span>View details</span><span>Hide details</span><ChevronDown size={15} aria-hidden="true"/></summary>
+  <div className="order-sheet">
+   <div className="order-guidance">
+    <strong>{closed?'Outcome':'Next step'}</strong>
+    <p>{orderGuidance(o,buyer,reviewer)}</p>
+   </div>
+   <dl>
+    <div><dt>Supplier</dt><dd>{sellerName||'Name unavailable'}</dd></div>
+    <div><dt>Buyer</dt><dd>{buyerName||'Name unavailable'}</dd></div>
+    <div><dt>Material</dt><dd>{o.material}</dd></div>
+    <div><dt>Quantity</dt><dd>{o.quantity.toLocaleString('en-IN')} {o.quantity===1?'tonne':'tonnes'}</dd></div>
+    <div><dt>Price per tonne</dt><dd>{price==null?'Unavailable':money(price)}</dd></div>
+    <div><dt>Order total</dt><dd className="order-value">{price==null?'Unavailable':money(o.quantity*price)}</dd></div>
+    <div><dt>Requested</dt><dd>{orderDate(o.created_at)}</dd></div>
+    <div><dt>Quality inspection</dt><dd>{o.status==='rejected'?'Not required':o.inspection==='passed'?'Passed':o.inspection==='failed'?'Failed':'Pending'}</dd></div>
+    {o.received_at&&<div><dt>Received</dt><dd>{orderDate(o.received_at)}</dd></div>}
+    {o.status==='completed'&&<div><dt>Completed</dt><dd>{o.completed_at?orderDate(o.completed_at):'Date not recorded'}</dd></div>}
+    <div className="order-wide"><dt>{address?'Pickup address':'Pickup city'}</dt><dd>{address||city||'Unavailable'}</dd></div>
+    <div className="order-wide"><dt>Order ID</dt><dd className="order-id">{o.id}</dd></div>
+   </dl>
+  </div>
+ </details>;
+}
+type Props={company:string;orders:Exchange[];listings:Listing[];reviewers:OrderReviewer[];userId:string;demo:boolean;role:string;review:boolean;client:SupabaseClient|null;busy:boolean;transition:(e:Exchange,action:string,reason?:string)=>Promise<boolean>;refresh:()=>Promise<void>;notify:(s:string)=>void;go:(s:string)=>void;addDemoReviewer:(r:OrderReviewer)=>void};
 export function Orders(p:Props){
  const [query,setQuery]=useState(''),[creating,setCreating]=useState<Exchange|null>(null),[saving,setSaving]=useState(false),[error,setError]=useState('');
  const [decline,setDecline]=useState<{order:Exchange; action:'rejected'|'fail'}|null>(null);
- const matches=p.orders.filter(o=>[o.material,o.id,p.listings.find(l=>l.id===o.listing_id)?.company||''].some(s=>s.toLowerCase().includes(query.toLowerCase())));
+ const listings=new Map(p.listings.map(l=>[l.id,l]));
+ function companyName(id:string){
+  if(id===p.userId)return p.company;
+  if(!p.demo)return '';
+  return Object.values(demoRoles).find(role=>role.id===id)?.name||p.listings.find(l=>l.owner_id===id)?.company||'';
+ }
+ const matches=p.orders.map(o=>{
+  const listing=listings.get(o.listing_id);
+  const sellerName=o.seller_company||listing?.company||companyName(o.seller_id);
+  const buyerName=o.buyer_company||companyName(o.buyer_id);
+  return {o,listing,sellerName,buyerName};
+ }).filter(({o,sellerName,buyerName})=>[o.material,o.id,sellerName,buyerName].some(s=>s.toLowerCase().includes(query.trim().toLowerCase())));
  async function createReviewer(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(!creating)return;setSaving(true);setError('');
   const form=new FormData(event.currentTarget),name=String(form.get('name')),password=String(form.get('password'));
@@ -25,15 +86,16 @@ export function Orders(p:Props){
    setCreating(null);p.notify(p.demo?'Reviewer assigned. Switch to Reviewer to inspect this order.':'Reviewer account created. Its login ID is shown on the order. Share it and the password securely.');
   }catch(e){setError(e instanceof Error?e.message:'Unable to create reviewer.')}finally{setSaving(false)}
  }
- return <><div className="filter-bar"><label className="search-field"><Search size={18}/><input aria-label="Search orders" placeholder="Search material, supplier or order ID" value={query} onChange={e=>setQuery(e.target.value)}/></label><span className="badge">{p.review?'Buyer-company quality review':p.role==='admin'?'All demo orders · Read only':'Your purchase orders'}</span></div>
+ return <><div className="filter-bar"><label className="search-field"><Search size={18}/><input aria-label="Search orders" placeholder="Search material, company or order ID" value={query} onChange={e=>setQuery(e.target.value)}/></label><span className="badge">{p.review?'Buyer-company quality review':p.role==='admin'?'All demo orders · Read only':'Your purchase orders'}</span></div>
  {p.demo&&p.role==='buyer'&&<p className="demo-tip">For the farm bedding demo, request pine sawdust from the marketplace. Switch to Supplier to accept the request, then return as Buyer to assign a reviewer.</p>}
- <div className="transaction-list">{matches.map(o=>{const reviewer=p.reviewers.find(r=>r.order_id===o.id),supplier=(!p.demo||p.role==='supplier')&&o.seller_id===p.userId||(p.demo&&p.role==='supplier'&&o.buyer_id==='demo-user'),buyer=(!p.demo||p.role==='buyer')&&o.buyer_id===p.userId;
- const listing=p.listings.find(l=>l.id===o.listing_id);
+ <div className="transaction-list">{matches.map(({o,listing,sellerName,buyerName})=>{const reviewer=p.reviewers.find(r=>r.order_id===o.id),supplier=(!p.demo||p.role==='supplier')&&o.seller_id===p.userId||(p.demo&&p.role==='supplier'&&o.buyer_id==='demo-user'),buyer=(!p.demo||p.role==='buyer')&&o.buyer_id===p.userId;
+ const price=o.unit_price??listing?.price;
  const rejected=o.status==='rejected',failed=o.inspection==='failed',done=o.status==='completed';
  const steps=rejected?['Requested','Declined']:failed?['Requested','Accepted','Inspection failed']:['Requested','Accepted','Inspected',...(done&&!o.received_at?[]:['Received']),'Completed'];
  const progress=done?steps.length:rejected?1:o.received_at?4:o.inspection==='passed'?3:o.status==='accepted'?2:1;
  const canReview=(!p.demo||p.role==='reviewer')&&reviewer&&!reviewer.deleted_at&&(!reviewer.expires_at||new Date(reviewer.expires_at).getTime()>Date.now())&&reviewer.reviewer_id===p.userId;
- return <section className="panel transaction" key={o.id}><div className="transaction-heading"><div><span className="section-kicker">ORDER {o.id.slice(0,8)}</span><h2>{o.material}</h2><p>{o.quantity} tonnes · {money(o.unit_price??p.listings.find(l=>l.id===o.listing_id)?.price??0)} / tonne · Total {money(o.quantity*(o.unit_price??p.listings.find(l=>l.id===o.listing_id)?.price??0))}</p></div><span className={`badge status-${o.status}`}>{failed?'Inspection failed':rejected?'Declined':o.status}</span></div>
+ return <section className="panel transaction" key={o.id}><div className="transaction-heading"><div><span className="section-kicker">ORDER {o.id.slice(0,8)}</span><h2>{o.material}</h2><p>{o.quantity} {o.quantity===1?'tonne':'tonnes'}{price!=null&&<> · {money(price)} / tonne · Total {money(o.quantity*price)}</>}</p></div><span className={`badge status-${o.status}`}>{failed?'Inspection failed':rejected?'Declined':o.status}</span></div>
+ <OrderDetails order={o} listing={listing} reviewer={reviewer} buyer={buyer} sellerName={sellerName} buyerName={buyerName} price={price}/>
  <div className="transaction-progress" aria-label="Order progress">{steps.map((s,i)=>{
  const stopped=(failed||rejected)&&i===steps.length-1;
  const Icon=stopped?X:i<progress?Check:Circle;

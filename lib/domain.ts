@@ -1,6 +1,12 @@
 export type Material = 'Metal' | 'Plastic' | 'Mineral' | 'Organic' | 'Textile';
 export type Listing = {id:string; owner_id:string; company:string; name:string; category:Material; quantity:number; available_quantity?:number; quality_report_path?:string; price:number; city:string; address?:string; condition?:string; photo_path?:string; photo_url?:string; status:'available'|'reserved'|'exchanged'; created_at:string};
-export type Exchange = {id:string; listing_id:string; buyer_id:string; seller_id:string; material:string; quantity:number; unit_price?:number; quality_report_path?:string; completed_at?:string; received_at?:string; rejection_reason?:string; status:'pending'|'accepted'|'rejected'|'completed'; inspection:'pending'|'passed'|'failed'; created_at:string};
+export type Exchange = {
+ id:string; listing_id:string; buyer_id:string; seller_id:string;
+ seller_company?:string|null; buyer_company?:string|null; pickup_city?:string|null;
+ material:string; quantity:number; unit_price?:number; quality_report_path?:string;
+ completed_at?:string; received_at?:string; rejection_reason?:string;
+ status:'pending'|'accepted'|'rejected'|'completed'; inspection:'pending'|'passed'|'failed'; created_at:string;
+};
 export type OrderReviewer = {order_id:string;buyer_id:string;reviewer_id:string|null;reviewer_name:string;login_email:string;expires_at:string|null;deleted_at:string|null};
 export const availableStock=(l:Listing)=>l.available_quantity??(l.status==='available'?l.quantity:0);
 export function validatePurchase(quantity:number, available:number):string|null {
@@ -40,5 +46,5 @@ export const seedListings:Listing[] = [
  {id:'demo-6',condition:'Separated machining scrap',owner_id:'demo-user',company:'Your business',name:'Steel turnings',category:'Metal',quantity:32,price:26000,city:'Pune',status:'exchanged',created_at:'2026-10-15T10:00:00Z'}
 ];
 export const seedExchanges:Exchange[]=[
- {id:'timber-demo',listing_id:'demo-sawdust',buyer_id:'supplier-5',seller_id:'supplier-wood',material:'Pine sawdust',quantity:0.4,unit_price:2200,status:'pending',inspection:'pending',created_at:'2026-11-09T10:00:00Z'},{id:'exchange-demo',listing_id:'demo-6',buyer_id:'supplier-1',seller_id:'demo-user',material:'Steel turnings',quantity:32,status:'completed',inspection:'passed',created_at:'2026-10-24T10:00:00Z'}];
+ {id:'timber-demo',listing_id:'demo-sawdust',buyer_id:'supplier-5',seller_id:'supplier-wood',seller_company:demoRoles.supplier.name,buyer_company:'Greenfield Processing',pickup_city:'Pune',material:'Pine sawdust',quantity:0.4,unit_price:2200,status:'pending',inspection:'pending',created_at:'2026-11-09T10:00:00Z'},{id:'exchange-demo',listing_id:'demo-6',buyer_id:'supplier-1',seller_id:'demo-user',seller_company:demoRoles.buyer.name,buyer_company:'Deccan Precision Works',pickup_city:'Pune',material:'Steel turnings',quantity:32,unit_price:26000,status:'completed',inspection:'passed',created_at:'2026-10-24T10:00:00Z'}];
 

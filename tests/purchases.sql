@@ -1,4 +1,4 @@
--- Run after 001, 002, 003 and 005 in the disposable Auth + Storage stub database only.
+-- Run after 001, 002, 003, 005 and 006 in the disposable Auth + Storage stub database only.
 \set ON_ERROR_STOP on
 begin;
 create function pg_temp.assert(ok boolean,message text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception 'ASSERTION FAILED: %',message;end if;end$$;
@@ -10,6 +10,7 @@ insert into auth.users(id,email) values
  ('00000000-0000-0000-0000-000000000001','seller@test.invalid'),
  ('00000000-0000-0000-0000-000000000002','buyer@test.invalid'),
  ('00000000-0000-0000-0000-000000000003','other@test.invalid');
+update auth.users set raw_user_meta_data='{"company":"First buyer"}' where email='buyer@test.invalid';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 insert into storage.objects(bucket_id,name,metadata) values('quality-reports','00000000-0000-0000-0000-000000000001/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.pdf','{"mimetype":"application/pdf","size":100}');
@@ -26,6 +27,7 @@ select public.request_purchase(:'listing',30.25) as first_order \gset
 select pg_temp.assert((select unit_price=1500 and quantity=30.25 from public.exchanges where id=:'first_order'),'price and selected quantity snapshotted');
 select pg_temp.denied(format('select public.transition_exchange(%L,''accepted'')',:'first_order'));
 reset role;
+update auth.users set raw_user_meta_data='{"company":"New trading name"}' where email='buyer@test.invalid';
 select pg_temp.denied(format($s$insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values('00000000-0000-0000-0000-000000000004','review@test.invalid',%L,'{"reviewer_name":"Company reviewer"}')$s$,jsonb_build_object('account_type','order_reviewer','buyer_id','00000000-0000-0000-0000-000000000002','order_id',:'first_order')));
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
@@ -45,6 +47,8 @@ insert into storage.objects(bucket_id,name,metadata) values
 select (public.publish_listing('Sawdust','Organic',0.50,1200,'Pune','Second supplier address','Second supplier',auth.uid()::text||'/bbbb.pdf','Dry',auth.uid()::text||'/bbbb.jpg')).id as private_lot \gset
 select public.request_purchase(:'listing',80) as second_order \gset
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select pg_temp.assert((select seller_company='Test supplier' and buyer_company='First buyer' and pickup_city='Pune' from public.exchanges where id=:'first_order'),'supplier sees order-time companies and city');
+select pg_temp.assert((select buyer_company is null from public.exchanges where id=:'second_order'),'no login email fallback');
 select public.transition_exchange(:'first_order','accepted');
 select pg_temp.denied(format('select public.transition_exchange(%L,''pass'')',:'first_order'));
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
