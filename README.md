@@ -58,7 +58,7 @@ The app uses Google Maps web embeds and direct links by default. To use the [Map
 
 ### Automatic driving distance
 
-The free default uses [Photon](https://github.com/komoot/photon) for India-only place lookup and [OSRM](https://routing.openstreetmap.de/about.html) for road distance. Only enter locations you are comfortable sharing with Google Maps and the lookup services. This is for occasional demo traffic. Public routing services have usage limits and availability can vary. For sustained traffic, use dedicated instances or a configured Google integration.
+The free default matches cities locally using a simplified India extract from [GeoNames](https://www.geonames.org/export/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), see scripts/build-route-cities.py). [OSRM](https://routing.openstreetmap.de/about.html) receives city coordinates for driving distance. Google Maps receives the entered locations for the preview. This is for occasional demo traffic. Public routing services have usage limits and availability can vary. For sustained traffic, use dedicated instances or a configured Google integration.
 
 To calculate with Google instead, set `NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY` before building. Use a website-restricted browser key with the [Maps JavaScript API and Routes API](https://developers.google.com/maps/documentation/javascript/routes/start) enabled. This option requires a billing-enabled Google project. No Google routing request is made without this key. The map preview is independent of the road distance, so the highlighted route may vary. Only Run estimation computes fleet costs, trips and emissions.
 

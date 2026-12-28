@@ -1,6 +1,24 @@
 export type RoadDistance = {km:number; source:'OSRM'|'Google Maps'; matched?:string};
-type Point={lon:number;lat:number;label:string};
-type Feature={geometry?:{coordinates?:number[]};properties?:{countrycode?:string;name?:string;city?:string;state?:string;type?:string}};
+export type City=[name:string,state:string,lon:number,lat:number];
+const aliases=new Map(Object.entries({
+ bangalore:'bengaluru',mysore:'mysuru',tumakuru:'tumkur',mangalore:'mangaluru',
+ hubli:'hubballi',belgaum:'belagavi',shimoga:'shivamogga',bombay:'mumbai',
+ gurgaon:'gurugram',madras:'chennai',calcutta:'kolkata',cochin:'kochi',nasik:'nashik'
+}));
+
+export const cityLabel=([name,state]:City)=>name+', '+state;
+
+export function citySuggestions(text:string,cities:City[]){
+ const prefix=text.toLowerCase();
+ if(!prefix)return [];
+ const name=aliases.get(prefix)||prefix;
+ const choices=new Set<string>();
+ for(const city of cities){
+  if(cityLabel(city).toLowerCase().startsWith(name))choices.add(cityLabel(city));
+  if(choices.size>=8)break;
+ }
+ return [...choices];
+}
 
 export class RouteError extends Error {}
 
@@ -16,38 +34,34 @@ export function fromMetres(value:unknown){
  return value/1000;
 }
 
-export function matchPoint(place:string,features:Feature[]):Point{
- const matches=features.filter(f=>f.properties?.countrycode?.toUpperCase()==='IN'&&f.geometry?.coordinates?.length===2);
- const hit=matches.find(f=>f.properties?.type==='city'&&f.properties.name?.toLowerCase()===place.toLowerCase())??matches[0];
- const [lon,lat]=hit?.geometry?.coordinates??[];
+export function matchPoint(place:string,cities:City[]){
+ const [raw,state]=place.toLowerCase().replace(/,?\s+india$/,'').split(',').map(part=>part.trim());
+ const match=aliases.get(raw)||raw;
+ const hit=cities.find(([city,region])=>city.toLowerCase()===match&&(!state||state===region.toLowerCase()));
+ if(!hit)throw new RouteError('Could not locate “'+place+'”. Choose a city from the suggestions.');
+ const [,,lon,lat]=hit;
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)
-  throw new RouteError('Could not locate “'+place+'”. Add a city or state in India.');
- const info=hit.properties;
- const label=[...new Set([info?.name,info?.city,info?.state].filter(Boolean))].join(', ');
- return {lon,lat,label:label||place};
+  throw new RouteError('Invalid city coordinates. Choose a different city.');
+ return {lon,lat,label:cityLabel(hit)};
 }
 
-const points=new Map<string,Point>();
+let directory:Promise<City[]>|undefined;
+export function loadCities(){
+ if(!directory)directory=fetch('/route-cities.json').then(async response=>{
+  if(!response.ok)throw new Error('Directory unavailable');
+  const data=await response.json() as {places:City[]};
+  if(!Array.isArray(data.places)||!data.places.length)throw new Error('Directory unavailable');
+  return data.places;
+ }).catch(error=>{directory=undefined;throw error});
+ return directory;
+}
+
 let lastRoute=0;
-async function locate(place:string,signal:AbortSignal){
- const key=place.toLowerCase();
- const cached=points.get(key);
- if(cached)return cached;
- const params=new URLSearchParams({q:place,lang:'en',countrycode:'IN',limit:'4'});
- const response=await fetch('https://photon.komoot.io/api/?'+params,{signal,credentials:'omit'});
- if(!response.ok)throw new Error('Lookup unavailable');
- const data=await response.json() as {features:Feature[]};
- if(!Array.isArray(data?.features))throw new Error('Lookup unavailable');
- const result=matchPoint(place,data.features);
- if(points.size>=40)points.clear();
- points.set(key,result);
- return result;
-}
-
 // Designed for occasional, interactive lookups in the public demo.
 export async function openRoadDistance(start:string,end:string,signal:AbortSignal):Promise<RoadDistance>{
- const a=await locate(start,signal);
- const b=await locate(end,signal);
+ const cities=await loadCities();
+ const a=matchPoint(start,cities);
+ const b=matchPoint(end,cities);
  if(a.lat===b.lat&&a.lon===b.lon)throw new RouteError('Both locations match the same place. Try more specific addresses.');
  while(Date.now()-lastRoute<1100){
   await new Promise(resolve=>setTimeout(resolve,1100-(Date.now()-lastRoute)));

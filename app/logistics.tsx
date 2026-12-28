@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowUpRight,ArrowUpDown,Truck,Navigation,RotateCcw} from 'lucide-react';
 import {cleanCity} from '../lib/maps';
-import {openRoadDistance,routeValidation,RouteError,type RoadDistance} from '../lib/driving';
+import {citySuggestions,loadCities,type City,openRoadDistance,routeValidation,RouteError,type RoadDistance} from '../lib/driving';
 import {simulate} from '../lib/domain';
 import {GoogleMap} from './maps';
 
@@ -45,6 +45,11 @@ function useDistance(start:string,end:string){
 }
 
 export function LogisticsLab({notify}:{notify:(message:string)=>void}){
+ const [cities,setCities]=useState<City[]>([]);
+ const [focus,setFocus]=useState('');
+ useEffect(()=>{
+  if(!browserKey)void loadCities().then(setCities).catch(()=>{ /* Lookup shows the retry control. */ });
+ },[]);
  const [origin,setOrigin]=useState('Pune');
  const [destination,setDestination]=useState('Mumbai');
  const [load,setLoad]=useState(24);
@@ -59,11 +64,12 @@ export function LogisticsLab({notify}:{notify:(message:string)=>void}){
   <div className="logistics-layout">
    <section className="panel transport-controls">
     <h2>Plan your route</h2>
-    <p>Enter two places in India to calculate the driving distance.</p>
+    <p>Enter two {browserKey?'places':'cities'} in India to calculate the driving distance.</p>
     <div className="route-inputs">
-     <label>Origin<input value={origin} placeholder="e.g. Pune" maxLength={180} autoComplete="off" onChange={e=>{setOrigin(e.target.value);setEstimatedRoute(undefined)}}/></label>
+     <datalist id="route-cities">{citySuggestions(focus==='origin'?start:end,cities).map(city=><option key={city} value={city}/>)}</datalist>
+     <label>Origin<input list="route-cities" onFocus={()=>setFocus('origin')} value={origin} placeholder="e.g. Pune" maxLength={180} autoComplete="off" onChange={e=>{setOrigin(e.target.value);setEstimatedRoute(undefined)}}/></label>
      <button className="route-swap" aria-label="Swap origin and destination" title="Swap locations" onClick={()=>{setOrigin(destination);setDestination(origin);setEstimatedRoute(undefined)}}><ArrowUpDown size={16}/></button>
-     <label>Destination<input value={destination} placeholder="e.g. Mumbai" maxLength={180} autoComplete="off" onChange={e=>{setDestination(e.target.value);setEstimatedRoute(undefined)}}/></label>
+     <label>Destination<input list="route-cities" onFocus={()=>setFocus('destination')} value={destination} placeholder="e.g. Mumbai" maxLength={180} autoComplete="off" onChange={e=>{setDestination(e.target.value);setEstimatedRoute(undefined)}}/></label>
     </div>
     <div className="road-distance">
      <div role="status" aria-live="polite">
@@ -72,7 +78,7 @@ export function LogisticsLab({notify}:{notify:(message:string)=>void}){
        {distance.matched&&<p>{distance.matched}</p>}</>:<p>{status}</p>}
      </div>
      {error&&<button className="under-link" onClick={retry}><RotateCcw size={13}/>Retry</button>}
-     <small>{browserKey?'Google Maps':<>Via <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}</small>
+     <small>{browserKey?'Google Maps':<>Cities by <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a><br/>Via <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}</small>
     </div>
     <label>Material load <strong>{load} tonnes</strong><input type="range" min="1" max="200" value={load} onChange={e=>{setLoad(+e.target.value);setEstimatedRoute(undefined)}}/></label>
     <label>Vehicle capacity<select value={capacity} onChange={e=>{setCapacity(+e.target.value);setEstimatedRoute(undefined)}}>
@@ -88,7 +94,7 @@ export function LogisticsLab({notify}:{notify:(message:string)=>void}){
    </section>
    <div className="route-preview">
     {showMap?<GoogleMap origin={start} city={end}/>:<div className="route-placeholder"><Navigation size={24}/>{issue||'Updating route…'}</div>}
-    {!browserKey&&<p className="route-source">Google Maps shows the route preview. Photon finds the locations, and OSRM calculates the driving distance. The routes may differ.</p>}
+    {!browserKey&&<p className="route-source">OSRM calculates the road distance between city centres. Google Maps may show a different route.</p>}
     {result?<><div className="simulation-results" aria-live="polite">
      <div><span>Required trips</span><strong>{result.trips}</strong></div>
      <div><span>Estimated transport cost</span><strong>{currency.format(result.cost)}</strong></div>
