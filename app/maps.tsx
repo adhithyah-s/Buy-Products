@@ -4,10 +4,10 @@ import {ArrowUpRight,MapPin} from 'lucide-react';
 import {cityGroups,googleMaps} from '../lib/maps';
 import type {Listing} from '../lib/domain';
 
-export function GoogleMap({city,origin}:{city:string;origin?:string}){
+export function GoogleMap({city,origin,caption}:{city:string;origin?:string;caption?:string}){
  const [satellite,setSatellite]=useState(false);
  const {src,href}=googleMaps(city,origin,satellite,process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY?.trim());
- const title=origin?origin+' → '+city:city;
+ const title=caption||(origin?origin+' → '+city:city);
  return <section className="geo-map" aria-label={origin?'Driving route':'Resource location'}>
   <div className="geo-header">
    <strong><MapPin size={17} aria-hidden="true"/>{title}</strong>

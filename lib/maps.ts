@@ -17,7 +17,7 @@ export function cityGroups<T extends {city:string}>(listings:T[]){
 }
 
 export function inIndia(city:string){
- return /\bIndia$/i.test(city)?city:city+', India';
+ return /\bIndia$/i.test(city)||/^[+-]?\d+\.\d+,\s*[+-]?\d+\.\d+$/.test(city)?city:city+', India';
 }
 
 export function googleMaps(city:string,origin:string|undefined,satellite:boolean,embedKey=''){

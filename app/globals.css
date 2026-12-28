@@ -161,8 +161,8 @@ input[type=range]{accent-color:var(--interactive,var(--fg))}
 .transport-controls h2{word-spacing:.07em}
 .route-inputs{position:relative}
 .route-inputs label{margin:0 0 14px}
-.route-inputs input{padding-right:40px;font-size:15px}
-.route-swap{position:absolute;right:8px;top:70px;display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--fg)}
+.route-inputs input{font-size:15px}
+.route-swap{position:absolute;right:0;top:-8px;display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--fg)}
 .route-swap:hover{background:var(--fg);color:var(--bg)}
 .road-distance{padding:16px;background:var(--soft);border-radius:10px;overflow-wrap:anywhere}
 .road-distance span{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
@@ -181,3 +181,28 @@ input[type=range]{accent-color:var(--interactive,var(--fg))}
  .route-inputs input{font-size:16px}
  .transport-controls>label{margin:10px 0}
 }
+
+.route-field{margin-bottom:15px;min-width:0;overflow-wrap:anywhere}
+.route-field label{margin:0 0 3px}
+.route-field input{width:100%;text-overflow:ellipsis}
+.route-field-tools{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:0 8px;font-size:12px;color:var(--muted)}
+.route-field-tools button{display:inline-flex;align-items:center;gap:5px;padding:8px 0;font-weight:600;color:var(--fg);min-height:36px}
+.route-field-tools button:hover{text-decoration:underline}
+.route-field p.address-hint{font-size:12px;line-height:1.45}
+.address-options{margin-top:10px;max-height:235px;overflow:auto;font-size:13px}
+.address-options button{display:grid;gap:4px;padding:12px 5px;width:100%;text-align:left;border-bottom:1px solid var(--line);line-height:1.45}
+.address-options button:hover{background:var(--soft)}
+.address-options small{font-weight:600;font-size:12px}
+.pin-picker{isolation:isolate;position:relative;margin-block:16px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.pin-picker>div{height:clamp(245px,44svh,420px);background:var(--soft)}
+.pin-picker .pin-centre{position:absolute;z-index:450;left:50%;top:50%;transform:translate(-50%,-100%);pointer-events:none;filter:drop-shadow(0 2px 3px #0006)}
+.pin-picker .leaflet-control-attribution{font-size:11px}
+.modal:has(.pin-picker) .button{margin-top:15px}
+.modal:has(.pin-picker) p{font-size:14px}
+@media(max-width:760px){.route-field-tools button{min-height:44px}.route-field-tools{font-size:13px}}
+
+.route-matches{margin-top:8px;font-size:13px}
+.route-matches summary{cursor:pointer;font-weight:600}
+.road-distance .route-matches strong{font:600 12px var(--body);letter-spacing:normal;color:var(--fg)}
+.route-inputs .route-field:first-child label{padding-top:4px}
+.route-inputs .route-swap{top:-5px;width:32px;height:32px}

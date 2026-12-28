@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useEffect,useState,type ReactNode} from 'react';
+import {useRef,useEffect,useState,type PointerEvent,type ReactNode} from 'react';
 import {ArrowUpRight,ArrowDown,Layers3,Network,ChartNoAxesCombined,SlidersHorizontal,X} from 'lucide-react';
 import {availableStock,type Material,type Listing} from '../lib/domain';
 export function Echo({children}:{children:string}){return <span className="echo"><span className="echo-back" aria-hidden="true">{[4,3,2,1].map(n=><span key={n} style={{transform:`translate(${-n*.035}em, ${-n*.035}em)`,color:['','#bfbfbf','#c9c9c9','#d1d1d1','#d9d9d9'][n]}}>{children.split(' ').map((word,index)=><span className="hero-word" key={index}>{word}</span>)}</span>)}</span><span className="echo-front">{children.split(' ').map((word,index)=><span className="hero-word" key={index}>{word}</span>)}</span></span>}
@@ -7,7 +7,38 @@ export function MaterialArt({category,photo,timber}:{category:Material;photo?:st
  const [failed,setFailed]=useState('');
  const image=photo && photo!==failed ? photo : timber && failed!=='/images/timber-yard.jpg'?'/images/timber-yard.jpg':undefined;
  return <div className={`material-art ${category.toLowerCase()}`} aria-hidden="true">{image?<img className="metal-resource-photo" src={image} alt="" loading="lazy" onError={()=>setFailed(image)}/>:category==='Metal'?<img className="metal-resource-photo" src="/images/metal-offcuts.webp" alt="" loading="lazy" decoding="async" width={1536} height={1024}/>:Array.from({length:category==='Organic'?18:9},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}<span className="art-label">{category} / {image&&timber?'Illustrative timber yard':image?'Supplier photo':photo?'Photo unavailable':category==='Metal'?'Illustrative image':'Secondary resource'}</span></div>}
-export function Modal({title,children,onClose}:{title:string;children:ReactNode;onClose:()=>void}){const ref=useRef<HTMLDialogElement>(null);useEffect(()=>{const d=ref.current;d?.showModal();const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous;d?.close()}},[]);return <dialog ref={ref} className="modal" aria-label={title} onCancel={onClose} onClick={e=>{if(e.target===ref.current)onClose()}}><div className="modal-top"><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={20}/></button></div>{children}</dialog>}
+function onBackdrop(event:PointerEvent<HTMLDialogElement>){
+ if(event.target!==event.currentTarget)return false;
+ const {left,right,top,bottom}=event.currentTarget.getBoundingClientRect();
+ return event.clientX<left||event.clientX>=right||event.clientY<top||event.clientY>=bottom;
+}
+
+export function Modal({title,children,onClose}:{title:string;children:ReactNode;onClose:()=>void}){
+ const ref=useRef<HTMLDialogElement>(null);
+ const backdropPress=useRef<number|null>(null);
+ useEffect(()=>{
+  const d=ref.current;
+  d?.showModal();
+  const previous=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  return()=>{document.body.style.overflow=previous;d?.close()};
+ },[]);
+ // A drag from the map onto the backdrop can produce a click targeting the dialog.
+ return <dialog ref={ref} className="modal" aria-label={title} onCancel={onClose}
+  onPointerDownCapture={e=>{backdropPress.current=onBackdrop(e)?e.pointerId:null}}
+  onPointerUpCapture={e=>{
+   if(backdropPress.current!==e.pointerId||!onBackdrop(e))backdropPress.current=null;
+  }}
+  onPointerCancelCapture={()=>{backdropPress.current=null}}
+  onClick={e=>{
+   const dismiss=backdropPress.current!==null&&e.target===e.currentTarget;
+   backdropPress.current=null;
+   if(dismiss)onClose();
+  }}>
+  <div className="modal-top"><h2>{title}</h2><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={20}/></button></div>
+  {children}
+ </dialog>;
+}
 export function MaterialCard({listing:l,onClick}:{listing:Listing;onClick:()=>void}){return <button className="listing-card" onClick={onClick}><MaterialArt category={l.category} photo={l.photo_url} timber={l.id==='demo-sawdust'}/><div className="listing-content"><div className="listing-category"><span>{l.category}</span><span className={`badge status-${l.status}`}>{l.status==='exchanged'?'sold':l.status}</span></div><h3>{l.name}</h3><p>{l.company} · {l.city}</p><p className="lot-condition">{l.condition||'Condition unspecified'}</p><div className="listing-bottom"><strong>{availableStock(l)} <small>tonnes</small></strong><span>{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(l.price)}<small> / t</small></span><ArrowUpRight size={20}/></div></div></button>}
 export function Empty({text,label,action}:{text:string;label:string;action:()=>void}){return <div className="empty"><Layers3 size={35} strokeWidth={1}/><h3>{text}</h3><button className="button outline" onClick={action}>{label}<ArrowUpRight size={16}/></button></div>}
 export function Landing({go,signup,settings}:{go:(view:string)=>void;signup:()=>void;settings:()=>void}){return <><main>

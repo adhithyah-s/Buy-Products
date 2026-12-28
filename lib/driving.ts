@@ -1,3 +1,4 @@
+export type RoutePoint={lat:number;lon:number;label:string;kind:'city'|'address'|'street'|'pin'};
 export type RoadDistance = {km:number; source:'OSRM'|'Google Maps'; matched?:string};
 export type City=[name:string,state:string,lon:number,lat:number];
 const aliases=new Map(Object.entries({
@@ -34,7 +35,8 @@ export function fromMetres(value:unknown){
  return value/1000;
 }
 
-export function matchPoint(place:string,cities:City[]){
+export function matchPoint(place:string,cities:City[]):RoutePoint{
+ if(place.replace(/,?\s+india$/i,'').split(',').length>2)throw new RouteError('Choose a specific address or pin.');
  const [raw,state]=place.toLowerCase().replace(/,?\s+india$/,'').split(',').map(part=>part.trim());
  const match=aliases.get(raw)||raw;
  const hit=cities.find(([city,region])=>city.toLowerCase()===match&&(!state||state===region.toLowerCase()));
@@ -42,7 +44,7 @@ export function matchPoint(place:string,cities:City[]){
  const [,,lon,lat]=hit;
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)
   throw new RouteError('Invalid city coordinates. Choose a different city.');
- return {lon,lat,label:cityLabel(hit)};
+ return {lon,lat,label:cityLabel(hit),kind:'city'};
 }
 
 let directory:Promise<City[]>|undefined;
@@ -56,13 +58,42 @@ export function loadCities(){
  return directory;
 }
 
+export function coordinates(point:RoutePoint){
+ return point.lat.toFixed(6)+','+point.lon.toFixed(6);
+}
+
+export function coordinatePin(place:string):RoutePoint|undefined{
+ const pair=place.trim().match(/^([+-]?\d{1,2}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)$/);
+ if(!pair)return;
+ const lat=Number(pair[1]),lon=Number(pair[2]);
+ if(lat<6||lat>38||lon<68||lon>98)return;
+ return {lat,lon,label:lat.toFixed(6)+', '+lon.toFixed(6),kind:'pin'};
+}
+
+export function localPoint(place:string,cities:City[]){
+ const pin=coordinatePin(place);
+ if(pin)return pin;
+ try{return matchPoint(place,cities)}catch{return undefined}
+}
+
+export function cityNearAddress(value:string,cities:City[]){
+ for(const part of value.split(',').reverse()){
+  const name=part.replace(/\b\d{6}\b/g,'').trim();
+  if(name.length<2)continue;
+  const found=localPoint(name,cities);
+  if(found)return found;
+ }
+}
+
 let lastRoute=0;
-// Designed for occasional, interactive lookups in the public demo.
 export async function openRoadDistance(start:string,end:string,signal:AbortSignal):Promise<RoadDistance>{
  const cities=await loadCities();
- const a=matchPoint(start,cities);
- const b=matchPoint(end,cities);
- if(a.lat===b.lat&&a.lon===b.lon)throw new RouteError('Both locations match the same place. Try more specific addresses.');
+ return routeBetween(matchPoint(start,cities),matchPoint(end,cities),signal);
+}
+
+// Use a much smaller snapping radius for buildings than for city centroids.
+export async function routeBetween(a:RoutePoint,b:RoutePoint,signal:AbortSignal):Promise<RoadDistance>{
+ if(coordinates(a)===coordinates(b))throw new RouteError('Both locations match the same place. Select different points.');
  while(Date.now()-lastRoute<1100){
   await new Promise(resolve=>setTimeout(resolve,1100-(Date.now()-lastRoute)));
   signal.throwIfAborted();
@@ -70,10 +101,11 @@ export async function openRoadDistance(start:string,end:string,signal:AbortSigna
  signal.throwIfAborted();
  lastRoute=Date.now();
  const pair=a.lon+','+a.lat+';'+b.lon+','+b.lat;
- const response=await fetch('https://routing.openstreetmap.de/routed-car/route/v1/driving/'+pair+'?overview=false&steps=false&radiuses=5000;5000',{signal,credentials:'omit'});
+ const radiuses=[a,b].map(p=>p.kind==='city'?5000:250).join(';');
+ const response=await fetch('https://routing.openstreetmap.de/routed-car/route/v1/driving/'+pair+'?overview=false&steps=false&radiuses='+radiuses,{signal,credentials:'omit'});
  if(!response.ok&&response.status!==400)throw new Error('Routing unavailable');
  const result=await response.json() as {code:string;routes?:{distance:number}[]};
- if(result.code==='NoSegment'||result.code==='NoRoute')throw new RouteError('No connecting road found. Try nearby towns.');
+ if(result.code==='NoSegment'||result.code==='NoRoute')throw new RouteError('No road found near these points. Move the pin to a vehicle entrance.');
  if(result.code!=='Ok')throw new Error('Routing unavailable');
  return {km:fromMetres(result.routes?.[0]?.distance),source:'OSRM',matched:a.label+' → '+b.label};
 }

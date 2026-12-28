@@ -1,3 +1,4 @@
+import {addressSearchPlugin} from './scripts/vite/address-search.mjs';
 import vinext from "vinext";
 import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
@@ -53,6 +54,7 @@ export default defineConfig(async ({ command }) => {
         : {}),
     },
     plugins: [
+      addressSearchPlugin(),
       vinext(),
       sites({ mockAuth: !managedLinux }),
       connectorPreview(),

@@ -1,8 +1,9 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,ArrowUpDown,Truck,Navigation,RotateCcw} from 'lucide-react';
 import {cleanCity} from '../lib/maps';
-import {citySuggestions,loadCities,type City,openRoadDistance,routeValidation,RouteError,type RoadDistance} from '../lib/driving';
+import {coordinates,localPoint,loadCities,type City,routeBetween,routeValidation,RouteError,type RoadDistance,type RoutePoint} from '../lib/driving';
+import {RouteField,type Endpoint} from './route-field';
 import {simulate} from '../lib/domain';
 import {GoogleMap} from './maps';
 
@@ -11,11 +12,10 @@ const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',ma
 const kilometres=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2});
 type Lookup={id:string;distance?:RoadDistance;error?:string};
 
-function useDistance(start:string,end:string){
+function useDistance(start:string,end:string,a:RoutePoint|undefined,b:RoutePoint|undefined,issue:string){
  const [attempt,setAttempt]=useState(0);
  const [lookup,setLookup]=useState<Lookup>();
- const issue=routeValidation(start,end);
- const id=JSON.stringify([start,end,attempt]);
+ const id=JSON.stringify([start,end,a,b,attempt]);
  useEffect(()=>{
   if(issue)return;
   const controller=new AbortController();
@@ -30,7 +30,7 @@ function useDistance(start:string,end:string){
    try{
     const distance=browserKey
      ?await (await import('../lib/google-driving')).googleRoadDistance(start,end,browserKey,signal)
-     :await openRoadDistance(start,end,signal);
+     :await routeBetween(a!,b!,signal);
     if(!signal.aborted)setLookup({id,distance});
    }catch(error){
     if(!signal.aborted)setLookup({id,error:error instanceof RouteError?error.message:'Could not calculate the route. Check both places and try again.'});
@@ -39,43 +39,50 @@ function useDistance(start:string,end:string){
    }
   },850);
   return ()=>{clearTimeout(delay);clearTimeout(timeout);controller.abort()};
- },[start,end,id,issue]);
+ },[start,end,a,b,id,issue]);
  const active=!issue&&lookup?.id===id?lookup:undefined;
  return {issue,error:active?.error,distance:active?.distance,showMap:!!active,retry:()=>setAttempt(n=>n+1)};
 }
 
 export function LogisticsLab({notify}:{notify:(message:string)=>void}){
  const [cities,setCities]=useState<City[]>([]);
- const [focus,setFocus]=useState('');
  useEffect(()=>{
-  if(!browserKey)void loadCities().then(setCities).catch(()=>{ /* Lookup shows the retry control. */ });
+  void loadCities().then(setCities).catch(()=>{ /* Pins and address lookup still work offline from the city directory. */ });
  },[]);
- const [origin,setOrigin]=useState('Pune');
- const [destination,setDestination]=useState('Mumbai');
+ const [origin,setOrigin]=useState<Endpoint>({text:'Pune'});
+ const [destination,setDestination]=useState<Endpoint>({text:'Mumbai'});
+ const [swap,setSwap]=useState(false);
  const [load,setLoad]=useState(24);
  const [capacity,setCapacity]=useState(12);
  const [electric,setElectric]=useState(true);
  const [estimatedRoute,setEstimatedRoute]=useState<RoadDistance>();
- const start=cleanCity(origin),end=cleanCity(destination);
- const {issue,error,distance,showMap,retry}=useDistance(start,end);
+ const from=cleanCity(origin.text),to=cleanCity(destination.text);
+ const a=useMemo(()=>origin.selected||localPoint(from,cities),[origin,from,cities]);
+ const b=useMemo(()=>destination.selected||localPoint(to,cities),[destination,to,cities]);
+ const start=a?coordinates(a):from,end=b?coordinates(b):to;
+ const validation=routeValidation(start,end)||(!browserKey&&(!a||!b)?'Find the address or set a pin for '+(!a?'the origin':'the destination')+'.':'');
+ const {issue,error,distance,showMap,retry}=useDistance(start,end,a,b,validation);
  const result=distance&&estimatedRoute===distance?simulate(load,distance.km,capacity,electric):null;
  const status=issue||error||'Calculating driving distance…';
  return <>
   <div className="logistics-layout">
    <section className="panel transport-controls">
     <h2>Plan your route</h2>
-    <p>Enter two {browserKey?'places':'cities'} in India to calculate the driving distance.</p>
+    <p>Enter an Indian address, city or coordinates. Pin the vehicle entrance for a closer estimate.</p>
     <div className="route-inputs">
-     <datalist id="route-cities">{citySuggestions(focus==='origin'?start:end,cities).map(city=><option key={city} value={city}/>)}</datalist>
-     <label>Origin<input list="route-cities" onFocus={()=>setFocus('origin')} value={origin} placeholder="e.g. Pune" maxLength={180} autoComplete="off" onChange={e=>{setOrigin(e.target.value);setEstimatedRoute(undefined)}}/></label>
-     <button className="route-swap" aria-label="Swap origin and destination" title="Swap locations" onClick={()=>{setOrigin(destination);setDestination(origin);setEstimatedRoute(undefined)}}><ArrowUpDown size={16}/></button>
-     <label>Destination<input list="route-cities" onFocus={()=>setFocus('destination')} value={destination} placeholder="e.g. Mumbai" maxLength={180} autoComplete="off" onChange={e=>{setDestination(e.target.value);setEstimatedRoute(undefined)}}/></label>
+     <RouteField key={'from'+swap} title="Origin" value={origin} point={a} cities={cities} google={!!browserKey}
+      onChange={value=>{setOrigin(value);setEstimatedRoute(undefined)}}/>
+     <button className="route-swap" aria-label="Swap origin and destination" title="Swap locations" onClick={()=>{setOrigin(destination);setDestination(origin);setSwap(!swap);setEstimatedRoute(undefined)}}><ArrowUpDown size={16}/></button>
+     <RouteField key={'to'+swap} title="Destination" value={destination} point={b} cities={cities} google={!!browserKey}
+      onChange={value=>{setDestination(value);setEstimatedRoute(undefined)}}/>
     </div>
     <div className="road-distance">
      <div role="status" aria-live="polite">
       <span><Navigation size={14}/>Driving distance</span>
       {distance?<><strong>{distance.km<0.01?'Under 0.01':kilometres.format(distance.km)} <small>km</small></strong>
-       {distance.matched&&<p>{distance.matched}</p>}</>:<p>{status}</p>}
+       {distance.matched&&<details className="route-matches"><summary>View route points</summary>
+        <p><strong>Origin</strong>{a?.label}</p><p><strong>Destination</strong>{b?.label}</p>
+       </details>}</>:<p>{status}</p>}
      </div>
      {error&&<button className="under-link" onClick={retry}><RotateCcw size={13}/>Retry</button>}
      <small>{browserKey?'Google Maps':<>Cities by <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a><br/>Via <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}</small>
@@ -93,8 +100,8 @@ export function LogisticsLab({notify}:{notify:(message:string)=>void}){
     <button className="button dark full" disabled={!distance} onClick={()=>{setEstimatedRoute(distance);notify('Estimation complete. Results updated.')}}>Run estimation <ArrowUpRight size={17}/></button>
    </section>
    <div className="route-preview">
-    {showMap?<GoogleMap origin={start} city={end}/>:<div className="route-placeholder"><Navigation size={24}/>{issue||'Updating route…'}</div>}
-    {!browserKey&&<p className="route-source">OSRM calculates the road distance between city centres. Google Maps may show a different route.</p>}
+    {showMap?<GoogleMap origin={start} city={end} caption={(a?.kind==='pin'?'Pickup pin':from.split(',')[0])+' → '+(b?.kind==='pin'?'Delivery pin':to.split(',')[0])}/>:<div className="route-placeholder"><Navigation size={24}/>{issue||'Updating route…'}</div>}
+    {!browserKey&&<p className="route-source">OSRM estimates driving distance between the selected points. Google Maps may choose a different road.</p>}
     {result?<><div className="simulation-results" aria-live="polite">
      <div><span>Required trips</span><strong>{result.trips}</strong></div>
      <div><span>Estimated transport cost</span><strong>{currency.format(result.cost)}</strong></div>

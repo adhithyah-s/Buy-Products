@@ -20,7 +20,7 @@ Open the printed local URL (normally http://127.0.0.1:5173).
 - Material submission, search, category/ownership filters and reuse suggestions.
 - Purchase requests with selected tonnes, partial stock reservations, buyer-company reviewer accounts, and completion.
 - Required quality-report PDFs in private Supabase Storage (10 MB maximum).
-- Adjustable logistics scenarios, Google Maps driving directions and scenario fleet allocation.
+- Logistics scenarios with address search, entrance pins, a Google Maps preview and simulated fleet allocation.
 - Completed-material impact analytics and downloadable JSON report.
 - Regional resource grid, review desk, dark/light themes, accent and ambient colors.
 - Supabase email/password registration and sign-in when configured.
@@ -58,13 +58,21 @@ The app uses Google Maps web embeds and direct links by default. To use the [Map
 
 ### Automatic driving distance
 
-The free default matches cities locally using a simplified India extract from [GeoNames](https://www.geonames.org/export/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), see scripts/build-route-cities.py). [OSRM](https://routing.openstreetmap.de/about.html) receives city coordinates for driving distance. Google Maps receives the entered locations for the preview. This is for occasional demo traffic. Public routing services have usage limits and availability can vary. For sustained traffic, use dedicated instances or a configured Google integration.
+In the local Logistics Lab, enter a public business address or landmark in India, include the city, and choose **Find address**. Select a match for each end of the route. If only a street matches, confirm the entrance on the map. You can also choose **Set pin** directly or paste decimal coordinates in latitude, longitude order. Distance updates automatically. Choose **Run estimation** for fleet costs, trips and emissions.
+
+The free version uses these services.
+
+- City names resolve locally using an India extract from [GeoNames](https://www.geonames.org/export/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), see scripts/build-route-cities.py). City centres give approximate distances.
+- Only explicit searches (button or Enter) send address text to [OpenStreetMap Nominatim](https://operations.osmfoundation.org/policies/nominatim/). Never submit personal or confidential information. The local Vite server shares a one-request-per-1.2-seconds limit across tabs and caches up to 100 searches in memory for reuse within one hour. Run one local instance at a time. The server setting ADDRESS_SEARCH_URL can point to a compatible HTTPS search endpoint.
+- The pin picker loads OpenStreetMap tiles. Selected coordinates go to [OSRM](https://routing.openstreetmap.de/about.html) for driving distance and Google Maps for the preview. These services require internet access and can choose different roads.
+
+Vite development and preview support address search on localhost or 127.0.0.1. The production Vercel function uses a private Blob store to space searches across instances. Only a timestamp is written to the store. If the limiter is unavailable, search stops and users can still set pins. Public services are intended for occasional use.
 
 To calculate with Google instead, set `NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY` before building. Use a website-restricted browser key with the [Maps JavaScript API and Routes API](https://developers.google.com/maps/documentation/javascript/routes/start) enabled. This option requires a billing-enabled Google project. No Google routing request is made without this key. The map preview is independent of the road distance, so the highlighted route may vary. Only Run estimation computes fleet costs, trips and emissions.
 
 ## Important product boundaries
 
-Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Logistics accepts Indian locations and displays Google Maps directions. The simulated fleet uses the calculated one-way road distance. Routes are for standard cars and do not account for truck restrictions. The Resource Grid groups visible listings by city. Only city names are included in map requests, with India as the default country. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
+Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Logistics accepts Indian locations and displays Google Maps directions. The simulated fleet uses the calculated one-way road distance. Routes are for standard cars and do not account for truck restrictions. The Resource Grid groups visible listings by city. The Resource Grid sends only city names to the map, with India as the default country. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
 
 ## Checks
 
@@ -86,15 +94,16 @@ Implementation references: https://supabase.com/docs/reference/javascript/auth-s
 
 ## Deploy to Vercel
 
-Use the Vercel configuration included in this repository. It builds the existing React workspace as a static application while Supabase continues to handle authentication, database permissions and exchange transactions.
+Use the Vercel configuration included in this repository. It builds the React workspace and a server function for address lookup. Supabase handles authentication, database permissions and purchases.
 
 - Build command: `npm run build:vercel`
 - Output directory: `vercel-dist`
 - Framework preset: Other
 - Environment variables: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public publishable key only)
+- Connect a private Vercel Blob store to production for the shared search clock. Keep its credentials server-side. Search requires the production environment and a same-origin request.
 
 Set the production site URL in Supabase Auth URL Configuration after deployment so confirmation emails return to the deployed application. Never upload `.env.local` or database credentials. The `index.html` file is the Vercel build entry; the normal local development command remains `npm run dev`.
 
 ## Purchase workflow tests
 
-Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs tests/maps.test.mjs tests/driving.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 plus 005 and 006, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.
+Run `node --experimental-strip-types --test tests/domain.test.mjs tests/purchases.test.mjs tests/maps.test.mjs tests/driving.test.mjs tests/addresses.test.mjs` and `npx tsc --noEmit`. In a **disposable local PostgreSQL database only**, apply `tests/auth-stub.sql`, `tests/purchase-platform-stub.sql`, migrations 001–003 plus 005 and 006, and `tests/purchases.sql` using `psql -v ON_ERROR_STOP=1`. The Storage/Auth stubs are not for a hosted Supabase project. Migration 004 requires hosted Cron, pg_net and Vault; check its job and HTTP results after deployment.
