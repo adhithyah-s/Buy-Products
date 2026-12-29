@@ -2,6 +2,7 @@
 import {useState,type FormEvent} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {Check,ChevronDown,Circle,X,Search,Download,ArrowUpRight} from 'lucide-react';
+import {reviewerEmail,reviewerLoginId,suggestUsername,usernameHint} from '../supabase/functions/_shared/reviewer-login';
 import {demoRoles} from '../lib/domain';
 import type {Exchange,Listing,OrderReviewer} from '../lib/domain';
 import {downloadQualityPdf} from '../lib/quality-reports';
@@ -11,6 +12,20 @@ const dateTime=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'sh
 function orderDate(value:string){
  const date=new Date(value);
  return Number.isNaN(date.getTime())?'Date unavailable':dateTime.format(date);
+}
+
+function ReviewerUsername({email}:{email:string}){
+ const id=reviewerLoginId(email);
+ const [status,setStatus]=useState('');
+ async function copyId(){
+  try{await navigator.clipboard.writeText(id);setStatus('Username copied.')}
+  catch{setStatus('Select the username above and copy it manually.')}
+ }
+ return <>
+  <p>Reviewer username: <strong className="reviewer-login">{id}</strong></p>
+  <button type="button" className="under-link" onClick={copyId}>Copy username</button>
+  <span role="status"> {status}</span>
+ </>;
 }
 
 function orderGuidance(o:Exchange,buyer:boolean,reviewer?:OrderReviewer){
@@ -59,6 +74,9 @@ function OrderDetails({order:o,listing,reviewer,buyer,sellerName,buyerName,price
 type Props={company:string;orders:Exchange[];listings:Listing[];reviewers:OrderReviewer[];userId:string;demo:boolean;role:string;review:boolean;client:SupabaseClient|null;busy:boolean;transition:(e:Exchange,action:string,reason?:string)=>Promise<boolean>;refresh:()=>Promise<void>;notify:(s:string)=>void;go:(s:string)=>void;addDemoReviewer:(r:OrderReviewer)=>void};
 export function Orders(p:Props){
  const [query,setQuery]=useState(''),[creating,setCreating]=useState<Exchange|null>(null),[saving,setSaving]=useState(false),[error,setError]=useState('');
+ const [username,setUsername]=useState<string|null>(null);
+ const [suggestion,setSuggestion]=useState('');
+ const [createdLogin,setCreatedLogin]=useState('');
  const [decline,setDecline]=useState<{order:Exchange; action:'rejected'|'fail'}|null>(null);
  const listings=new Map(p.listings.map(l=>[l.id,l]));
  function companyName(id:string){
@@ -78,12 +96,17 @@ export function Orders(p:Props){
   try{
    if(p.demo){p.addDemoReviewer({order_id:creating.id,buyer_id:creating.buyer_id,reviewer_id:'demo-reviewer',reviewer_name:name,login_email:'Demo only — no sign-in account created',expires_at:null,deleted_at:null})}
    else if(p.client){
-    const {data,error:invokeError}=await p.client.functions.invoke('order-reviewer',{body:{orderId:creating.id,name,password}});
+    const username=String(form.get('username')).trim().toLowerCase();
+    if(!reviewerEmail(username))throw new Error(usernameHint);
+    const {data,error:invokeError}=await p.client.functions.invoke('order-reviewer',{body:{orderId:creating.id,name,username,password}});
     if(invokeError){const context=(invokeError as {context?:Response}).context;const body=await context?.json().catch(()=>null) as {error?:string}|null;throw new Error(body?.error||invokeError.message)}
     if(data?.error)throw new Error(data.error);
+    // Use the server response even if an older deployment assigned an order ID.
+    if(data?.email)setCreatedLogin(data.email);
     await p.refresh();
    }
-   setCreating(null);p.notify(p.demo?'Reviewer assigned. Switch to Reviewer to inspect this order.':'Reviewer account created. Its login ID is shown on the order. Share it and the password securely.');
+   setCreating(null);
+   if(p.demo)p.notify('Reviewer assigned. Switch to Reviewer to inspect this order.');
   }catch(e){setError(e instanceof Error?e.message:'Unable to create reviewer.')}finally{setSaving(false)}
  }
  return <><div className="filter-bar"><label className="search-field"><Search size={18}/><input aria-label="Search orders" placeholder="Search material, company or order ID" value={query} onChange={e=>setQuery(e.target.value)}/></label><span className="badge">{p.review?'Buyer-company quality review':p.role==='admin'?'All demo orders · Read only':'Your purchase orders'}</span></div>
@@ -105,12 +128,14 @@ export function Orders(p:Props){
  {listing?.address&&['accepted','completed'].includes(o.status)&&<p className="pickup-address">Pickup at {listing.address}</p>}
  <div className="transaction-actions"><span>{rejected?'Request closed':<>Quality inspection: <strong>{o.inspection}</strong></>}</span>{!p.demo&&o.quality_report_path&&<button className="button outline small" onClick={()=>downloadQualityPdf(p.demo?null:p.client,o.quality_report_path).catch(e=>p.notify(e.message))}><Download size={15}/>Quality PDF</button>}
  {o.status==='pending'&&supplier&&<><button disabled={p.busy} className="button outline small" onClick={()=>{setError('');setDecline({order:o,action:'rejected'})}}>Decline</button><button disabled={p.busy} className="button dark small" onClick={()=>p.transition(o,'accepted')}>Accept purchase</button></>}
- {o.status==='accepted'&&o.inspection==='pending'&&buyer&&!reviewer&&<button className="button dark small" onClick={()=>{setError('');setCreating(o)}}>Create reviewer account<ArrowUpRight size={15}/></button>}
+ {o.status==='accepted'&&o.inspection==='pending'&&buyer&&!reviewer&&<button className="button dark small" onClick={()=>{setError('');setUsername(null);setSuggestion('');setCreating(o)}}>Create reviewer account<ArrowUpRight size={15}/></button>}
  {o.status==='accepted'&&o.inspection==='pending'&&canReview&&<><button disabled={p.busy} className="button outline small" onClick={()=>{setError('');setDecline({order:o,action:'fail'})}}>Fail inspection</button><button disabled={p.busy} className="button dark small" onClick={()=>p.transition(o,'pass')}>Pass inspection</button></>}
  {o.status==='accepted'&&o.inspection==='passed'&&!o.received_at&&(buyer?<button disabled={p.busy} className="button dark small" onClick={()=>p.transition(o,'received')}>Confirm receipt</button>:<p>Waiting for the buyer to confirm receipt.</p>)}
  {o.status==='accepted'&&o.inspection==='passed'&&o.received_at&&supplier&&<button disabled={p.busy} className="button dark small" onClick={()=>p.transition(o,'completed')}>Complete purchase</button>}
  {o.inspection==='failed'&&<p className="error">Inspection failed. Purchase completion is blocked.</p>}</div>
- {reviewer&&<div className="reviewer-summary"><strong>Buyer-company reviewer: {reviewer.reviewer_name}</strong><p>Login ID: <span className="reviewer-login">{reviewer.login_email}</span></p><p>{reviewer.deleted_at?'Temporary account deleted. Inspection history is retained.':reviewer.expires_at?`Account expires ${new Date(reviewer.expires_at).toLocaleString()} and is scheduled for deletion.`:'This account will expire 7 days after purchase completion.'}</p></div>}
+ {reviewer&&<div className="reviewer-summary"><strong>Buyer-company reviewer: {reviewer.reviewer_name}</strong>
+ {!p.demo&&!reviewer.deleted_at&&<ReviewerUsername email={reviewer.login_email}/>}
+ <p>{reviewer.deleted_at?'Temporary account deleted. Inspection history is retained.':reviewer.expires_at?`Account expires ${new Date(reviewer.expires_at).toLocaleString()} and is scheduled for deletion.`:'This account will expire 7 days after purchase completion.'}</p></div>}
  {o.status==='accepted'&&o.inspection==='pending'&&!reviewer&&buyer&&<p className="fine-print">The buyer company creates one dedicated reviewer account for this order.</p>}
  </section>})}{!matches.length&&(query?<Empty text="No matching orders." label="Clear search" action={()=>setQuery('')}/>:p.role==='reviewer'?<p role="status" className="panel">No active assignments. The buyer can assign a reviewer after the supplier accepts an order.</p>:<Empty text="No purchase orders yet." label="Explore materials" action={()=>p.go('materials')}/>)}</div>
  <p className="fine-print">{p.demo?'Switch demo roles above to continue the order. Admin is read-only.':'Reviewers can access only their assigned order. The buyer company manages reviewer creation.'}</p>
@@ -125,6 +150,22 @@ export function Orders(p:Props){
  <label>Reason shared with both businesses<input name="reason" required minLength={3} maxLength={300} autoFocus/></label>
  {error&&<p className="error" role="alert">{error}</p>}
  <button disabled={p.busy} className="button dark full">Confirm decision</button></form></Modal>}
- {creating&&<Modal title="Create your company’s reviewer." onClose={()=>{if(!saving)setCreating(null)}}><p>One reviewer account for {creating.material}. This account can inspect only this order and expires 7 days after completion.</p><form onSubmit={createReviewer}><label>Reviewer name<input name="name" required minLength={2} maxLength={120} autoComplete="off"/></label>{!p.demo&&<><label>Reviewer password<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password"/></label><p className="fine-print">A dedicated login ID will be generated. Share it and this password securely with your company’s reviewer. No email is sent.</p></>}{error&&<p className="error" role="alert">{error}</p>}<button disabled={saving} className="button dark full">{saving?'Creating…':'Create reviewer account'}</button></form></Modal>}</>;
+ {creating&&<Modal title="Create your company’s reviewer." onClose={()=>{if(!saving)setCreating(null)}}>
+  <p>One reviewer account for {creating.material}. This account can inspect only this order and expires 7 days after completion.</p>
+  <form onSubmit={createReviewer}>
+   <label>Reviewer name<input name="name" required minLength={2} maxLength={120} autoComplete="off" onChange={e=>setSuggestion(suggestUsername(e.target.value))}/></label>
+   {!p.demo&&<>
+    <label>Reviewer username<input name="username" value={username??suggestion} onChange={e=>setUsername(e.target.value.toLowerCase())} required minLength={2} maxLength={32} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="username-help"/></label>
+    <p className="fine-print" id="username-help">The reviewer signs in with this username and password. {usernameHint}</p>
+    <label>Reviewer password<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" placeholder="At least 12 characters"/></label>
+   </>}
+   {error&&<p className="error" role="alert">{error}</p>}
+   <button disabled={saving} className="button dark full">{saving?'Creating…':'Create reviewer account'}</button>
+  </form>
+ </Modal>}
+ {createdLogin&&!creating&&<Modal title="Reviewer account created." onClose={()=>setCreatedLogin('')}>
+  <p>Share the username below and the password you just set securely with your reviewer. No email is sent.</p>
+  <div className="reviewer-summary"><ReviewerUsername email={createdLogin}/></div>
+  <button className="button dark full" onClick={()=>setCreatedLogin('')}>Done</button>
+ </Modal>}</>;
 }
-
