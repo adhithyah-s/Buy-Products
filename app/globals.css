@@ -229,3 +229,26 @@ input[type=range]{accent-color:var(--interactive,var(--fg))}
 .listing-content .listing-bottom>span{font-size:13px}
 .modal:has(.listing-photo) form label:not(.photo-choose){font-size:13px}
 @media(min-width:761px){.modal:has(.listing-photo) form :is(input,select){font-size:14px}}
+
+/* Business issuance records */
+.credit-panel,.credit-report,.credit-row>div{min-width:0;overflow-wrap:anywhere}
+.credit-panel .panel-heading,.credit-actions{display:flex;flex-wrap:wrap;gap:10px}
+.credit-panel .credit-number{font-size:clamp(36px,4vw,60px);font-variant-numeric:tabular-nums}
+.credit-panel .button{gap:9px;padding:13px 17px}
+.credit-panel .fine-print{margin:15px 0 0}
+.credit-panel .modal p{font-size:14px;line-height:1.5;margin:12px 0}
+.modal label.credit-confirm{display:flex;gap:10px;align-items:flex-start;line-height:1.5}
+.modal label.credit-confirm input{width:17px;height:17px;min-height:17px;margin:2px 0;flex-shrink:0;accent-color:var(--interactive)}
+.credit-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-block-start:1px solid var(--line);font-size:14px;break-inside:avoid}
+.credit-row>div{flex:1}
+.credit-labels{color:var(--muted);font-size:12px}
+.credit-row small{display:block;margin-top:5px;color:var(--muted)}
+.credit-report>.button{margin-top:20px}
+@media print {
+  body:has(.credit-report){overflow:visible!important;background:white;color:black}
+  body:has(.credit-report) :not(:has(.credit-report),.credit-report,.credit-report *){display:none!important}
+  body:has(.credit-report) :has(.credit-report){display:block!important;position:static!important;overflow:visible!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;background:white!important;color:black!important;box-shadow:none!important}
+  .modal:has(.credit-report)::backdrop{background:none;backdrop-filter:none}
+  .credit-report :is(button,.error){display:none!important}
+  .credit-report *{color:black!important}
+}

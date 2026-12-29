@@ -22,7 +22,7 @@ Open the printed local URL (normally http://127.0.0.1:5173).
 - Photographic illustrations for all five categories with a live listing preview. Sellers can replace the illustration with a JPEG, PNG or WebP photo (3 MB maximum).
 - Required quality-report PDFs in private Supabase Storage (10 MB maximum).
 - Logistics scenarios with address search, entrance pins, a Google Maps preview and simulated fleet allocation.
-- Completed-material impact analytics and downloadable JSON report.
+- Impact analytics with PDF import for self-reported credits, a printable report and JSON export.
 - Regional resource grid, review desk, dark/light themes, accent and ambient colors.
 - Supabase email/password registration and sign-in when configured.
 
@@ -48,6 +48,16 @@ Each business account represents one company. The buyer company creates one dedi
 Purchase requests snapshot quantity, unit price and report path. Stock is reserved on acceptance under listing row locks, and completion does not deduct it again. Other buyers can purchase the remaining amount. No payment collection or payment status tracking is implemented. Existing listings without a PDF must have one attached through their owner's listing details before new purchases. Reports are immutable once attached; uploads validate PDF signature in the client and MIME/size/path/ownership in Storage and database policies. This is not malware scanning or independent certification.
 
 Without configuration, Buy-Products clearly labels its workspace as a demo and disables account submission. The demo intentionally permits role exploration and must not be treated as authorization for real data.
+
+### Carbon credit reports
+
+For an existing Supabase project, run [008_credit_reports.sql](supabase/migrations/008_credit_reports.sql) after 007 to enable private, cross-device reporting. Fresh installations include it in setup.sql. The database limits each business to its own records and rejects repeated document fingerprints and registry/reference pairs.
+
+In Impact analytics, choose **Upload report** and select a single issuance PDF (10 MB and 50 pages maximum). Check the suggested quantity or enter the whole number of credits manually. Add the issuer, issuance reference and date, then confirm and save. **Generate report** opens the record list for review, removal and printing to PDF. **Export JSON** includes reported_carbon_credits and leaves issued_carbon_credits null because registry issuance is unverified.
+
+Only the entered details and a SHA-256 file fingerprint are stored. The original PDF stays on the device. Demo records and business records created before the table exists are local to this browser. Clearing site data removes them. On shared devices, browser storage is accessible to other users of the same browser profile. After migration, older browser entries stay local and are labeled in the report. To sync one, remove the browser entry and import its source PDF again.
+
+The total is historical issuance as declared by the business. Text matching can miss scans or misread a label. It cannot validate authenticity, check serial range overlap, detect all retirements or confirm a current balance. Only a registry can establish these facts.
 
 ## Demonstration
 
@@ -78,6 +88,8 @@ To calculate with Google instead, set `NEXT_PUBLIC_GOOGLE_MAPS_JS_KEY` before bu
 Recommendations are deterministic category-based suggestions, not connected AI or verified engineering compatibility. Logistics accepts Indian locations and displays Google Maps directions. The simulated fleet uses the calculated one-way road distance. Routes are for standard cars and do not account for truck restrictions. The Resource Grid groups visible listings by city. The Resource Grid sends only city names to the map, with India as the default country. Emissions factors are illustrative, exclude transport and processing, and are not independently verified. No carbon credits are issued. Prices are INR, quantities tonnes. The first 500 listings and visible transactions are loaded; pagination should be added before larger deployments. Payments and legally binding transactions are not implemented. Failed quality inspections remain blocked for manual resolution.
 
 ## Checks
+
+Run `node --test tests/credits.test.mjs` for the document and reporting checks. In a disposable PostgreSQL instance, run `tests/credits.sql` after the Auth and purchase platform stubs and `supabase/setup.sql` to test duplicates and account isolation.
 
 ```powershell
 npx tsc --noEmit
