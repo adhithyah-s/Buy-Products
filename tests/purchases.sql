@@ -1,4 +1,4 @@
--- Run after 001, 002, 003, 005 and 006 in the disposable Auth + Storage stub database only.
+-- Run after 001, 002, 003, 005, 006 and 007 in the disposable Auth + Storage stub database only.
 \set ON_ERROR_STOP on
 begin;
 create function pg_temp.assert(ok boolean,message text) returns void language plpgsql as $$begin if ok is distinct from true then raise exception 'ASSERTION FAILED: %',message;end if;end$$;
@@ -73,6 +73,24 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001'
 select public.transition_exchange(:'third_order','accepted');
 select pg_temp.assert((select available_quantity=49.75 from public.listings where id=:'listing'),'multiple accepted orders reserve only their own quantities');
 reset role;
+-- Simulate Auth creating the user before it applies trusted app metadata.
+savepoint late_metadata;
+insert into auth.users(id,email,raw_user_meta_data)
+ values('00000000-0000-0000-0000-000000000006','late@test.invalid',
+ '{"reviewer_name":"Late reviewer","account_type":"order_reviewer"}');
+select pg_temp.assert(not exists(select 1 from public.order_reviewers where order_id=:'first_order'),'profile alone cannot assign');
+select jsonb_build_object('account_type','order_reviewer','buyer_id','00000000-0000-0000-0000-000000000002','order_id',:'first_order') as trusted_meta \gset
+select pg_temp.denied(format($s$update auth.users set raw_app_meta_data=%L where email='late@test.invalid'$s$,jsonb_set(:'trusted_meta'::jsonb,'{buyer_id}','"00000000-0000-0000-0000-000000000003"')));
+update auth.users set raw_app_meta_data=:'trusted_meta' where email='late@test.invalid';
+update auth.users set raw_app_meta_data=raw_app_meta_data||'{"provider":"email"}' where email='late@test.invalid';
+select pg_temp.assert(exists(select 1 from public.order_reviewers where order_id=:'first_order' and reviewer_id='00000000-0000-0000-0000-000000000006'),'trusted metadata links the intended account');
+select pg_temp.assert((select count(*)=1 from public.exchange_events where exchange_id=:'first_order' and action='buyer-company reviewer created'),'metadata refresh has no duplicate event');
+insert into auth.users(id,email,raw_user_meta_data) values('00000000-0000-0000-0000-000000000007','otherreviewer@test.invalid','{"reviewer_name":"Duplicate"}');
+select pg_temp.denied(format($s$update auth.users set raw_app_meta_data=%L where email='otherreviewer@test.invalid'$s$,:'trusted_meta'));
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',true);
+select pg_temp.assert((select count(*)=1 and bool_and(id=:'first_order') from public.exchanges),'late metadata reviewer sees exactly the assigned order');
+rollback to late_metadata;
 insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values('00000000-0000-0000-0000-000000000004','review@test.invalid',jsonb_build_object('account_type','order_reviewer','buyer_id','00000000-0000-0000-0000-000000000002','order_id',:'first_order'),'{"reviewer_name":"Company reviewer"}');
 select pg_temp.denied(format($s$insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values('00000000-0000-0000-0000-000000000005','duplicate@test.invalid',%L,'{"reviewer_name":"Duplicate"}')$s$,jsonb_build_object('account_type','order_reviewer','buyer_id','00000000-0000-0000-0000-000000000002','order_id',:'first_order')));
 insert into public.staff_roles values('00000000-0000-0000-0000-000000000003','mediator');

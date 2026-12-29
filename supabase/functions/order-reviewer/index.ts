@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
     const email = username === undefined ? `review-${orderId}@review.buy-products.local`
       : typeof username === 'string' ? reviewerEmail(username) : null;
     if (!email) return reply({ error: usernameHint }, 400);
-    const { error: createError } = await admin.auth.admin.createUser({
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
       email, password, email_confirm: true,
       app_metadata: { account_type: 'order_reviewer', order_id: orderId, buyer_id: identity.user.id },
       user_metadata: { reviewer_name: name.trim(), company: identity.user.user_metadata.company || 'Buyer company' },
@@ -53,6 +53,14 @@ Deno.serve(async (req: Request) => {
       return reply({ error: 'That reviewer username is taken. Choose another username.' }, 409);
     }
     if (createError) return reply({ error: 'Could not create this reviewer. Refresh the order to check whether an account already exists, then try again.' }, 409);
+    const reviewerId = created?.user?.id;
+    if (!reviewerId) return reply({ error: 'No reviewer ID returned. Check this order before retrying.' }, 503);
+    const { data: assignment, error: assignmentError } = await admin.from('order_reviewers')
+      .select('order_id').eq('order_id', orderId).eq('buyer_id', identity.user.id)
+      .eq('reviewer_id', reviewerId).maybeSingle();
+    if (assignmentError || !assignment) {
+      return reply({ error: 'Login created, but the order assignment could not be verified. Refresh Orders and contact support before creating another account.' }, 503);
+    }
     return reply({ email, message: 'Reviewer created. Share the login ID and password securely with your company reviewer.' });
   } catch {
     return reply({ error: 'Could not process the request. Please try again.' }, 400);
